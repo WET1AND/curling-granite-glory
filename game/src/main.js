@@ -1,6 +1,6 @@
 // Granite & Glory — Curling Club entry point.
 // Boots the canvas, game state machine, renderer, input and fixed-step loop.
-// Supports ?seed=N for deterministic AI randomness and ?shot=cover|delivery|house|final
+// Supports ?seed=N for deterministic AI randomness and ?shot=cover|aim|impact|house|final
 // for rich mid-game showcase renders without user input.
 
 import { WIDTH, HEIGHT } from './config.js';
@@ -24,7 +24,7 @@ const game = new Game(seed);
 const renderer = new Renderer(canvas);
 const input = new InputController(canvas, game, renderer);
 
-if (shot && ['cover', 'delivery', 'house', 'final'].includes(shot)) {
+if (shot && ['cover', 'aim', 'impact', 'house', 'final'].includes(shot)) {
   applyShotPreset(game, shot);
 } else {
   setupTitleBackdrop(game);
