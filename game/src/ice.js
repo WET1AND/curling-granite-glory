@@ -40,7 +40,7 @@ export function buildArenaCanvas() {
   // Light halo pools on arena floor.
   for (const lx of [380, 660, 960, 1180]) {
     const g = ctx.createRadialGradient(lx, 140, 10, lx, 140, 260);
-    g.addColorStop(0, 'rgba(130,210,255,0.13)');
+    g.addColorStop(0, 'rgba(130,210,255,0.075)');
     g.addColorStop(1, 'rgba(130,210,255,0)');
     ctx.fillStyle = g;
     ctx.fillRect(lx - 260, 88, 520, 460);
@@ -96,8 +96,8 @@ function drawCrowdBand(ctx, rng, y0, y1, flip) {
       ctx.fill();
     }
   }
-  // Darken slightly so sponsor LEDs pop against crowd.
-  ctx.fillStyle = 'rgba(5,12,22,0.42)';
+  // Keep the crowd in the background of the broadcast exposure.
+  ctx.fillStyle = 'rgba(5,12,22,0.65)';
   ctx.fillRect(240, y0, 1040, y1 - y0);
   ctx.restore();
 }
@@ -126,8 +126,7 @@ function drawSponsorRun(ctx, x, y, w, h, offset) {
     for (let ly = y + 4; ly < y + h - 4; ly += 3) ctx.fillRect(sx, ly, segW, 1);
     ctx.font = `bold 14px ${FONTS.bold}`;
     ctx.fillStyle = sp.fg;
-    ctx.shadowColor = sp.fg;
-    ctx.shadowBlur = 9;
+    ctx.globalAlpha *= 0.62;
     ctx.textAlign = 'center';
     ctx.textBaseline = 'middle';
     ctx.fillText(sp.text, sx + segW / 2, y + h / 2 + 1);
@@ -169,7 +168,7 @@ export function buildIceCanvas() {
     const y = rng.float(itop, ibot);
     const x = rng.float(ix, ir - 160);
     const len = rng.float(60, 380);
-    ctx.strokeStyle = rng.next() < 0.5 ? 'rgba(255,255,255,0.35)' : 'rgba(140,195,222,0.12)';
+    ctx.strokeStyle = rng.next() < 0.5 ? 'rgba(255,255,255,0.22)' : 'rgba(140,195,222,0.08)';
     ctx.lineWidth = rng.float(0.6, 1.8);
     ctx.beginPath();
     ctx.moveTo(x, y);
@@ -194,8 +193,8 @@ export function buildIceCanvas() {
   const hx = toScreenX(0);
   const hy = toScreenY(0);
   const halo = ctx.createRadialGradient(hx, hy, HOUSE_RINGS[0].r * SCALE * 0.7, hx, hy, 150);
-  halo.addColorStop(0, 'rgba(80,210,255,0.22)');
-  halo.addColorStop(0.55, 'rgba(110,225,255,0.14)');
+  halo.addColorStop(0, 'rgba(80,210,255,0.13)');
+  halo.addColorStop(0.55, 'rgba(110,225,255,0.07)');
   halo.addColorStop(1, 'rgba(110,225,255,0)');
   ctx.fillStyle = halo;
   ctx.fillRect(hx - 160, hy - 160, 320, 320);
@@ -252,31 +251,37 @@ export function buildIceCanvas() {
     ctx.beginPath();
     ctx.arc(hx, hy, rr, 0, Math.PI * 2);
     ctx.fillStyle = ring.color;
-    ctx.shadowColor = 'rgba(10,30,55,0.22)';
-    ctx.shadowBlur = ring.r === HOUSE_R ? 10 : 0;
-    ctx.shadowOffsetY = ring.r === HOUSE_R ? 2 : 0;
+    ctx.shadowColor = 'rgba(10,30,55,0.16)';
+    ctx.shadowBlur = ring.r === HOUSE_R ? 5 : 0;
+    ctx.shadowOffsetY = ring.r === HOUSE_R ? 1 : 0;
     ctx.fill();
     ctx.shadowBlur = 0;
     ctx.shadowOffsetY = 0;
+    ctx.lineWidth = 2.2;
+    ctx.strokeStyle = 'rgba(8,34,66,0.55)';
+    ctx.stroke();
     ctx.lineWidth = 1.4;
     ctx.strokeStyle = ring.edge;
     ctx.stroke();
     // Crisp inner highlight for a painted-on-ice feel.
     ctx.beginPath();
     ctx.arc(hx, hy, rr - 1.5, 0, Math.PI * 2);
-    ctx.strokeStyle = 'rgba(255,255,255,0.22)';
+    ctx.strokeStyle = 'rgba(255,255,255,0.44)';
     ctx.lineWidth = 1;
     ctx.stroke();
   }
+  // Keep the tee reference visible without tinting the centre pin.
+  ctx.fillStyle = 'rgba(210,35,58,0.24)';
+  ctx.fillRect(hx - 1, hy - HOUSE_R * SCALE, 2, HOUSE_R * SCALE * 2);
+
   // Centre pin dot on button.
   ctx.beginPath();
   ctx.arc(hx, hy, 3, 0, Math.PI * 2);
-  ctx.fillStyle = '#1c63d8';
+  ctx.fillStyle = '#143e76';
   ctx.fill();
-
-  // Faint tee line continuation visible over rings (subtle translucency).
-  ctx.fillStyle = 'rgba(210,35,58,0.18)';
-  ctx.fillRect(hx - 1, hy - HOUSE_R * SCALE, 2, HOUSE_R * SCALE * 2);
+  ctx.strokeStyle = '#ffffff';
+  ctx.lineWidth = 1;
+  ctx.stroke();
 
   // Hack rubber blocks (two footholds straddling the centre line).
   const hackSX = toScreenX(HACK_X);
@@ -310,7 +315,7 @@ export function drawIceSheen(ctx, time, bounds) {
   const sweepX = ix + ((time * 55) % ((ir - ix) + 500)) - 250;
   const g = ctx.createLinearGradient(sweepX - 120, itop, sweepX + 120, ibot);
   g.addColorStop(0, 'rgba(255,255,255,0)');
-  g.addColorStop(0.5, 'rgba(255,255,255,0.11)');
+  g.addColorStop(0.5, 'rgba(255,255,255,0.065)');
   g.addColorStop(1, 'rgba(255,255,255,0)');
   ctx.fillStyle = g;
   ctx.fillRect(ix, itop, ir - ix, ibot - itop);
