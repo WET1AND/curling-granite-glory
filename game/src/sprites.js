@@ -21,8 +21,9 @@ export function getStoneBodySprite(team) {
   // Outer polished granite rim / running band.
   const rimGrad = ctx.createRadialGradient(cx - 18, cy - 20, R * 0.2, cx, cy, R);
   rimGrad.addColorStop(0, '#6d7f8e');
-  rimGrad.addColorStop(0.85, '#3c4956');
-  rimGrad.addColorStop(1, '#1b232c');
+  rimGrad.addColorStop(0.82, '#354656');
+  rimGrad.addColorStop(0.91, '#879baa');
+  rimGrad.addColorStop(1, '#101c29');
   ctx.beginPath();
   ctx.arc(cx, cy, R, 0, Math.PI * 2);
   ctx.fillStyle = rimGrad;
@@ -81,9 +82,14 @@ export function drawStone(ctx, s, sx, sy, pxRadius, time = 0, options = {}) {
 
   // Soft contact shadow.
   if (!ghost) {
+    const x = sx + R * 0.22, y = sy + R * 0.3;
+    const contact = ctx.createRadialGradient(x, y, 0, x, y, R * 1.12);
+    contact.addColorStop(0, 'rgba(5,19,35,0.62)');
+    contact.addColorStop(0.72, 'rgba(7,26,46,0.44)');
+    contact.addColorStop(1, 'rgba(12,38,62,0)');
     ctx.beginPath();
     ctx.ellipse(sx + R * 0.22, sy + R * 0.3, R * 1.12, R * 1.02, 0, 0, Math.PI * 2);
-    ctx.fillStyle = 'rgba(8,24,42,0.32)';
+    ctx.fillStyle = contact;
     ctx.fill();
   }
 
@@ -105,21 +111,22 @@ export function drawStone(ctx, s, sx, sy, pxRadius, time = 0, options = {}) {
   const info = TEAM_INFO[s.team];
   ctx.save();
   ctx.rotate(Math.PI * 0.15);
-  ctx.fillStyle = 'rgba(0,0,0,0.35)';
+  ctx.fillStyle = 'rgba(3,12,22,0.58)';
   roundRectPath(ctx, -R * 0.62, -R * 0.2 + 2, R * 1.24, R * 0.4, R * 0.18);
   ctx.fill();
   const hGrad = ctx.createLinearGradient(0, -R * 0.24, 0, R * 0.24);
-  hGrad.addColorStop(0, info.light);
-  hGrad.addColorStop(0.45, info.color);
+  hGrad.addColorStop(0, '#ffffff');
+  hGrad.addColorStop(0.24, info.light);
+  hGrad.addColorStop(0.58, info.color);
   hGrad.addColorStop(1, info.dark);
   ctx.fillStyle = hGrad;
   roundRectPath(ctx, -R * 0.64, -R * 0.22, R * 1.28, R * 0.44, R * 0.2);
   ctx.fill();
-  ctx.strokeStyle = 'rgba(10,15,25,0.65)';
+  ctx.strokeStyle = '#091929';
   ctx.lineWidth = 1.2;
   ctx.stroke();
   // Highlight stripe along handle grip.
-  ctx.fillStyle = 'rgba(255,255,255,0.42)';
+  ctx.fillStyle = 'rgba(255,255,255,0.82)';
   roundRectPath(ctx, -R * 0.48, -R * 0.15, R * 0.96, R * 0.1, 2);
   ctx.fill();
   ctx.restore();
@@ -133,11 +140,14 @@ export function drawStone(ctx, s, sx, sy, pxRadius, time = 0, options = {}) {
   ctx.arc(0, 0, R * 0.15, 0, Math.PI * 2);
   ctx.fillStyle = bolt;
   ctx.fill();
+  ctx.strokeStyle = 'rgba(10,28,43,0.88)';
+  ctx.lineWidth = 0.85;
+  ctx.stroke();
   ctx.restore();
 
   // Fixed arena specular highlight (light from upper-left).
   const spec = ctx.createRadialGradient(sx - R * 0.36, sy - R * 0.4, 0.5, sx - R * 0.36, sy - R * 0.4, R * 0.75);
-  spec.addColorStop(0, 'rgba(255,255,255,0.34)');
+  spec.addColorStop(0, 'rgba(255,255,255,0.23)');
   spec.addColorStop(1, 'rgba(255,255,255,0)');
   ctx.beginPath();
   ctx.arc(sx, sy, R * 0.93, 0, Math.PI * 2);
@@ -166,6 +176,15 @@ export function roundRectPath(ctx, x, y, w, h, r) {
   ctx.closePath();
 }
 
+function strokeShaft(ctx, width) {
+  ctx.strokeStyle = '#112339';
+  ctx.lineWidth = width + 1.8;
+  ctx.stroke();
+  ctx.strokeStyle = '#ffcf57';
+  ctx.lineWidth = width;
+  ctx.stroke();
+}
+
 // Top-down curling broom lying at target point (or held by a sweeper).
 export function drawBroom(ctx, sx, sy, angle, scale = 1) {
   ctx.save();
@@ -173,20 +192,21 @@ export function drawBroom(ctx, sx, sy, angle, scale = 1) {
   ctx.rotate(angle);
   ctx.scale(scale, scale);
   // Shaft
-  ctx.strokeStyle = '#d9b36c';
-  ctx.lineWidth = 2.6;
   ctx.beginPath();
   ctx.moveTo(0, 0);
   ctx.lineTo(38, -6);
-  ctx.stroke();
+  strokeShaft(ctx, 2.6);
   // Broom head shadow + pad
   ctx.fillStyle = 'rgba(0,0,0,0.25)';
   roundRectPath(ctx, -10, -4, 22, 10, 3);
   ctx.fill();
-  ctx.fillStyle = '#f4b62a';
+  ctx.fillStyle = '#ffbf22';
   roundRectPath(ctx, -11, -5, 22, 7, 2.5);
   ctx.fill();
-  ctx.fillStyle = '#1d2733';
+  ctx.strokeStyle = '#112339';
+  ctx.lineWidth = 1.4;
+  ctx.stroke();
+  ctx.fillStyle = '#101e30';
   ctx.fillRect(-10, 1, 20, 3.5);
   ctx.fillStyle = '#ffffff';
   ctx.fillRect(-9, -4, 18, 1.5);
@@ -202,17 +222,31 @@ export function drawSweeper(ctx, sx, sy, broomSX, broomSY, team, time, side = 1)
 
   // Spray of ice directly at broom head handled by FX; draw broom first under hands.
   ctx.save();
-  ctx.strokeStyle = '#d8b16a';
-  ctx.lineWidth = 3;
+  ctx.save();
+  ctx.translate(bx, by);
+  ctx.scale(1, 0.4);
+  const shine = ctx.createRadialGradient(0, 0, 0, 0, 0, 32);
+  shine.addColorStop(0, 'rgba(255,255,255,0.96)');
+  shine.addColorStop(0.44, 'rgba(240,255,255,0.76)');
+  shine.addColorStop(0.68, 'rgba(98,206,246,0.28)');
+  shine.addColorStop(1, 'rgba(98,206,246,0)');
+  ctx.fillStyle = shine;
+  ctx.fillRect(-32, -32, 64, 64);
+  ctx.restore();
   ctx.beginPath();
   ctx.moveTo(sx, sy + side * 4);
   ctx.lineTo(bx, by);
-  ctx.stroke();
+  strokeShaft(ctx, 3);
 
-  ctx.fillStyle = '#f2b429';
+  ctx.fillStyle = '#ffbf22';
   roundRectPath(ctx, bx - 10, by - 3.5, 20, 7, 2.5);
   ctx.fill();
-  ctx.fillStyle = '#24303d';
+  ctx.strokeStyle = '#102239';
+  ctx.lineWidth = 1.5;
+  ctx.stroke();
+  ctx.fillStyle = '#fff9d7';
+  ctx.fillRect(bx - 8, by - 2.6, 16, 1.4);
+  ctx.fillStyle = '#101e30';
   ctx.fillRect(bx - 9, by + 1, 18, 3);
   ctx.restore();
 
@@ -242,12 +276,12 @@ export function drawSweeper(ctx, sx, sy, broomSX, broomSY, team, time, side = 1)
   ctx.beginPath();
   ctx.ellipse(0, 0, 11, 10, 0, 0, Math.PI * 2);
   ctx.fill();
-  ctx.strokeStyle = 'rgba(0,0,0,0.4)';
-  ctx.lineWidth = 1.3;
+  ctx.strokeStyle = '#102237';
+  ctx.lineWidth = 1.7;
   ctx.stroke();
 
   // White shoulder stripe
-  ctx.fillStyle = 'rgba(255,255,255,0.85)';
+  ctx.fillStyle = '#ffffff';
   ctx.fillRect(-3, -9, 2.5, 18);
 
   // Head with cap
@@ -261,13 +295,16 @@ export function drawSweeper(ctx, sx, sy, broomSX, broomSY, team, time, side = 1)
   ctx.fill();
 
   // Arms reaching toward broom
-  ctx.strokeStyle = info.color;
-  ctx.lineWidth = 4;
   ctx.beginPath();
   ctx.moveTo(3, -7);
   ctx.lineTo(14, -3);
   ctx.moveTo(3, 7);
   ctx.lineTo(14, 3);
+  ctx.strokeStyle = '#102237';
+  ctx.lineWidth = 5.6;
+  ctx.stroke();
+  ctx.strokeStyle = info.color;
+  ctx.lineWidth = 4;
   ctx.stroke();
   ctx.restore();
 }
