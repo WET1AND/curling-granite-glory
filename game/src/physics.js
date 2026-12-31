@@ -134,6 +134,28 @@ export function areStonesMoving(stones) {
   return false;
 }
 
+// Read-only first contact during a preview substep. Use the same strict
+// overlap test as resolveCollisions, then clip the segment to contact.
+export function firstPathContact(x, y, next, stones) {
+  const dx = next.x - x;
+  const dy = next.y - y;
+  const len2 = dx * dx + dy * dy;
+  const r2 = (STONE_R * 2) ** 2;
+  let first = Infinity;
+  for (const s of stones) {
+    if (!s.inPlay) continue;
+    const ox = s.x - x, oy = s.y - y;
+    const c = ox * ox + oy * oy - r2;
+    if (c < 0) return { x, y };
+    if ((s.x - next.x) ** 2 + (s.y - next.y) ** 2 >= r2) continue;
+    const dot = ox * dx + oy * dy;
+    const disc = Math.max(0, dot * dot - len2 * c);
+    const t = len2 > 0 ? (dot - Math.sqrt(disc)) / len2 : 0;
+    first = Math.min(first, Math.max(0, t));
+  }
+  return first === Infinity ? null : { x: x + dx * first, y: y + dy * first };
+}
+
 // Predicts the path of a lone stone (stopping early if it contacts an existing stone)
 // using the exact same integrator as live play. Used for the dotted aim preview.
 export function predictStonePath(stones, startX, startY, angle, speed, turn, sweeping = false) {
