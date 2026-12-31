@@ -17,6 +17,7 @@ import {
 import { chooseAIShot, updateAISweeping } from './ai.js';
 import { SoundEngine } from './audio.js';
 import { Effects } from './fx.js';
+import { cachedTrajectory } from './trajectory.js';
 
 export const WEIGHT_PRESETS = [
   { id: 'guard', label: 'Guard', power: 0.22, target: { x: -5.2, y: 0.1 }, note: 'Guard weight' },
@@ -60,6 +61,7 @@ export class Game {
     this.suggestedPower = BUTTON_POWER;
     this.chargeTime = 0;
     this.powerLocked = false;
+    this._trajectoryCache = null;
 
     this.deliveredStone = null;
     this.preDeliverySnapshot = [];
@@ -85,6 +87,15 @@ export class Game {
     this.prevBroomMid = null;
     this.howToReturn = 'title';
     this._statusText = '';
+  }
+
+  get trajectory() {
+    if (this.phase !== 'aim' && this.phase !== 'charging') return null;
+    const power = this.phase === 'charging' ? this.powerFromCharge(this.chargeTime) : this.power;
+    this._trajectoryCache = cachedTrajectory(
+      this.stones, this.aimAngle, power, this.curlTurn, this._trajectoryCache,
+    );
+    return this._trajectoryCache.guide;
   }
 
   setStatus(text) {
@@ -248,6 +259,7 @@ export class Game {
     this.curlTurn = turn;
     this.deliveryTeam = team;
     this.phase = 'delivery';
+    this._trajectoryCache = null;
     this.deliveryProgress = 0;
     this.sweeping = false;
     this.aiSweeping = false;
