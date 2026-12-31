@@ -140,15 +140,20 @@ export class Renderer {
     }
     ctx.lineCap = 'round';
 
-    // Predicted path preview (dotted, fading) while aiming or charging (or preset overlay).
-    if (game.phase === 'aim' || game.phase === 'charging' || game.showAimOverlay) {
+    // Championship trajectory; retain the legacy preset overlay outside aiming.
+    const aiming = game.phase === 'aim' || game.phase === 'charging';
+    if (aiming) {
+      this.drawTrajectory(game.trajectory, game.deliveryTeam || 'crimson', game.shotMode);
+    } else if (game.showAimOverlay) {
       const speed = releaseSpeedForPower(game.power);
       const ox = game.phase === 'sliding' && game.deliveredStone ? game.deliveredStone.x : RELEASE_X;
       const oy = game.phase === 'sliding' && game.deliveredStone ? game.deliveredStone.y : 0;
       const previewObstacles = game.phase === 'sliding' ? [] : game.stones;
       const preview = predictStonePath(previewObstacles, ox, oy, game.aimAngle, speed, game.curlTurn, false);
       this.drawDottedPreview(preview.points, game.curlTurn, game.phase === 'sliding' ? 280 : 230);
+    }
 
+    if (aiming || game.showAimOverlay) {
       // Aim line ray from release out to 140px with arrow head.
       const rx = toScreenX(RELEASE_X);
       const ry = toScreenY(0);
@@ -162,6 +167,87 @@ export class Renderer {
       ctx.lineTo(ex, ey);
       ctx.stroke();
       ctx.setLineDash([]);
+    }
+    ctx.restore();
+  }
+
+  drawTrajectory(path, team, shotMode) {
+    if (!path?.points?.length) return;
+    const { points, ghost, stop } = path;
+    const ctx = this.ctx;
+    const ink = '#103765';
+    const light = 'rgba(248,253,255,0.94)';
+    const color = TEAM_INFO[team].color;
+    const isPoint = (p) => Number.isFinite(p?.x) && Number.isFinite(p?.y);
+    const end = isPoint(stop) ? stop : points[points.length - 1];
+
+    ctx.save();
+    ctx.lineCap = 'round';
+    ctx.lineJoin = 'round';
+    ctx.beginPath();
+    ctx.moveTo(toScreenX(points[0].x), toScreenY(points[0].y));
+    for (let i = 1; i < points.length; i++) {
+      ctx.lineTo(toScreenX(points[i].x), toScreenY(points[i].y));
+    }
+    ctx.setLineDash([10, 8]);
+    ctx.strokeStyle = light;
+    ctx.lineWidth = 5;
+    ctx.stroke();
+    ctx.strokeStyle = ink;
+    ctx.lineWidth = 2.4;
+    if (shotMode === 'aim') {
+      ctx.lineWidth = Math.max(ctx.lineWidth, 4);
+      ctx.setLineDash([13, 7]);
+    }
+    ctx.stroke();
+    ctx.setLineDash([]);
+
+    ctx.beginPath();
+    ctx.arc(toScreenX(end.x), toScreenY(end.y), 4, 0, Math.PI * 2);
+    ctx.fillStyle = color;
+    ctx.fill();
+    ctx.strokeStyle = light;
+    ctx.lineWidth = 2;
+    ctx.stroke();
+
+    if (ghost) {
+      const p = isPoint(ghost) ? ghost : end;
+      const r = STONE_R * SCALE;
+      ctx.translate(toScreenX(p.x), toScreenY(p.y));
+      ctx.save();
+      ctx.globalAlpha *= 0.72;
+      ctx.beginPath();
+      ctx.arc(0, 0, r, 0, Math.PI * 2);
+      ctx.fillStyle = '#bccedd';
+      ctx.fill();
+      ctx.strokeStyle = ink;
+      ctx.lineWidth = 1.5;
+      ctx.stroke();
+      ctx.beginPath();
+      ctx.arc(0, 0, r * 0.72, 0, Math.PI * 2);
+      ctx.fillStyle = color;
+      ctx.fill();
+      ctx.beginPath();
+      ctx.moveTo(-r * 0.35, 0);
+      ctx.lineTo(r * 0.35, 0);
+      ctx.strokeStyle = '#ffffff';
+      ctx.lineWidth = 2;
+      ctx.stroke();
+      ctx.restore();
+
+      ctx.beginPath();
+      ctx.arc(0, 0, r + 4, 0, Math.PI * 2);
+      for (let i = 0; i < 4; i++) {
+        ctx.moveTo(r + 2, 0);
+        ctx.lineTo(r + 8, 0);
+        ctx.rotate(Math.PI / 2);
+      }
+      ctx.strokeStyle = light;
+      ctx.lineWidth = 3;
+      ctx.stroke();
+      ctx.strokeStyle = ink;
+      ctx.lineWidth = 1.25;
+      ctx.stroke();
     }
     ctx.restore();
   }
@@ -402,7 +488,7 @@ export class Renderer {
 
     // Sweepers around any actively moving delivered stone (furious when sweeping).
     const d = game.deliveredStone;
-    if ((game.phase === 'sliding' || game.shotMode === 'cover' || game.shotMode === 'delivery' || game.shotMode === 'final') && d && d.inPlay && stoneSpeed(d) > 0.05) {
+    if (game.shotMode !== 'impact' && (game.phase === 'sliding' || game.shotMode === 'cover' || game.shotMode === 'delivery' || game.shotMode === 'final') && d && d.inPlay && stoneSpeed(d) > 0.05) {
       const g = game.computeBroomGeometry(d, game.time);
       const active = (d.team === 'crimson' ? game.sweeping : game.aiSweeping) || game.sweepersAlwaysActive;
       const animTime = active ? game.time : game.time * 0.08;
@@ -487,26 +573,26 @@ export class Renderer {
     text(ctx, game.config.difficulty.toUpperCase(), 60, 70, `bold 9px ${FONTS.bold}`, '#8fa9c4');
 
     // END block.
-    this.panel(212, 8, 112, 72, { accent: '#25c4c8' });
+    this.panel(212, 8, 112, 72, { accent: '#25c4c8', border: 'transparent' });
     text(ctx, 'END', 224, 23, `bold 12px ${FONTS.bold}`, '#ffd968');
     const endLabel = game.endNumber > game.matchEnds ? `EE` : `${game.endNumber}`;
     text(ctx, endLabel, 224, 53, `bold 34px ${FONTS.display}`, '#ffffff');
     text(ctx, game.endNumber > game.matchEnds ? 'EXTRA' : `of ${game.matchEnds}`, 268, 54, `bold 14px ${FONTS.bold}`, '#7ef3f2');
 
-    // HAMMER block.
-    this.panel(330, 8, 150, 72, { accent: '#d4a437' });
-    text(ctx, 'HAMMER', 342, 23, `bold 12px ${FONTS.bold}`, '#ffd968');
-    drawHammerIcon(ctx, 354, 53, 0.95);
-    const hName = game.hammer === 'crimson' ? 'CRIMSON' : 'TEAL';
-    text(ctx, hName, 374, 54, `bold 17px ${FONTS.bold}`, TEAM_INFO[game.hammer].light);
+    // Hammer ownership shares the corresponding scorecard's team identity.
+    const holder = TEAM_INFO[game.hammer];
+    this.panel(330, 8, 150, 72, { accent: holder.color, border: 'transparent' });
+    text(ctx, 'HAMMER', 342, 23, `bold 12px ${FONTS.bold}`, '#9fbad2');
+    drawHammerIcon(ctx, 354, 53, 0.95, holder.light);
+    text(ctx, game.hammer.toUpperCase(), 374, 54, `bold 17px ${FONTS.bold}`, holder.light);
 
     // SCORE block: two team cards with hammer icon beside team name + stone pips.
-    text(ctx, 'SCORE', 496, 15, `bold 10px ${FONTS.bold}`, '#ffd968');
+    text(ctx, 'SCORE', 496, 15, `bold 10px ${FONTS.bold}`, '#afc5dc');
     this.drawTeamScoreCard(game, 'crimson', 492, 21, 196, 59);
     this.drawTeamScoreCard(game, 'teal', 696, 21, 196, 59);
 
     // Whose-turn / phase indicator.
-    this.panel(900, 8, 210, 72, { accent: game.phase === 'sliding' && game.deliveredStone ? TEAM_INFO[game.deliveredStone.team].color : '#25c4c8' });
+    this.panel(900, 8, 210, 72, { accent: game.phase === 'sliding' && game.deliveredStone ? TEAM_INFO[game.deliveredStone.team].color : '#25c4c8', border: 'transparent' });
     let turnTitle = 'CURLING';
     let turnSub = '';
     if (game.phase === 'title') {
@@ -557,25 +643,23 @@ export class Renderer {
     roundRectPath(ctx, x, y, w, h, 7);
     ctx.fillStyle = team === 'crimson' ? '#2b1320' : '#0e2830';
     ctx.fill();
-    ctx.strokeStyle = info.color;
-    ctx.lineWidth = 1.5;
-    ctx.stroke();
 
     ctx.fillStyle = info.color;
     roundRectPath(ctx, x, y, 7, h, 3);
     ctx.fill();
 
-    // Team name with hammer icon beside it when holding hammer.
-    const nameStr = info.name.toUpperCase();
-    text(ctx, nameStr, x + 14, y + 18, `bold 14px ${FONTS.bold}`, info.light);
-    if (game.hammer === team) {
-      ctx.font = `bold 14px ${FONTS.bold}`;
-      const nw = ctx.measureText(nameStr).width;
-      drawHammerIcon(ctx, x + 24 + nw, y + 18, 0.72);
-    }
+    // Fixed hammer slot; reserve the existing right edge for large numerals.
+    ctx.textBaseline = 'middle';
+    ctx.textAlign = 'left';
+    ctx.font = `bold 14px ${FONTS.bold}`;
+    ctx.fillStyle = info.light;
+    ctx.fillText(info.name.toUpperCase(), x + 14, y + 18, 88);
+    if (game.hammer === team) drawHammerIcon(ctx, x + 118, y + 18, 0.86, '#ffd968');
 
-    // Big score number.
-    text(ctx, String(game.scores[team]), x + w - 24, y + 21, `bold 30px ${FONTS.display}`, '#ffffff', 'center');
+    ctx.textAlign = 'center';
+    ctx.font = `bold 40px ${FONTS.display}`;
+    ctx.fillStyle = '#ffffff';
+    ctx.fillText(String(game.scores[team]), x + w - 24, y + 21, 44);
 
     // Stones remaining pips (8 circles: bright = remaining, dim = thrown).
     const rem = game.stonesRemaining(team);
@@ -623,26 +707,28 @@ export class Renderer {
 
     // Target-weight readout box (label on first row, value + % cleanly separated).
     const label = game.phase === 'sliding' && game.lastThrowInfo ? game.lastThrowInfo.label : game.weightLabelForPower(game.power);
-    ctx.save();
-    roundRectPath(ctx, X + 14, Y + 126, W - 28, 60, 7);
-    ctx.fillStyle = '#0c1e30';
-    ctx.fill();
-    ctx.strokeStyle = '#2a7ea6';
-    ctx.lineWidth = 1.2;
-    ctx.stroke();
-    text(ctx, 'TARGET WEIGHT', X + 24, Y + 138, `bold 9px ${FONTS.bold}`, '#7ef3f2');
-    text(ctx, `${Math.round(game.power * 100)}%`, X + W - 26, Y + 139, `bold 12px ${FONTS.bold}`, '#ffffff', 'right');
-    let lpx = 19;
-    ctx.font = `bold ${lpx}px ${FONTS.bold}`;
-    while (ctx.measureText(label).width > W - 62 && lpx > 12) {
-      lpx -= 1;
+    if (game.shotMode !== 'house' && game.shotMode !== 'final') {
+      ctx.save();
+      roundRectPath(ctx, X + 14, Y + 126, W - 28, 60, 7);
+      ctx.fillStyle = '#0c1e30';
+      ctx.fill();
+      ctx.strokeStyle = '#2a7ea6';
+      ctx.lineWidth = 1.2;
+      ctx.stroke();
+      text(ctx, 'TARGET WEIGHT', X + 24, Y + 138, `bold 9px ${FONTS.bold}`, '#7ef3f2');
+      text(ctx, `${Math.round(game.power * 100)}%`, X + W - 26, Y + 139, `bold 12px ${FONTS.bold}`, '#ffffff', 'right');
+      let lpx = 19;
       ctx.font = `bold ${lpx}px ${FONTS.bold}`;
+      while (ctx.measureText(label).width > W - 62 && lpx > 12) {
+        lpx -= 1;
+        ctx.font = `bold ${lpx}px ${FONTS.bold}`;
+      }
+      ctx.fillStyle = '#ffd968';
+      ctx.textAlign = 'left';
+      ctx.textBaseline = 'middle';
+      ctx.fillText(label, X + 24, Y + 164);
+      ctx.restore();
     }
-    ctx.fillStyle = '#ffd968';
-    ctx.textAlign = 'left';
-    ctx.textBaseline = 'middle';
-    ctx.fillText(label, X + 24, Y + 164);
-    ctx.restore();
 
     // Weight preset chips.
     const presets = [
@@ -843,29 +929,50 @@ export class Renderer {
     ctx.save();
     ctx.globalAlpha = alpha;
     const x = 456, y = 95, w = 548, h = 50;
+    const compactWidth = ({
+      cover: 252,
+      aim: 360,
+      impact: 240,
+      house: 236,
+    })[game.shotMode];
+    const bannerW = compactWidth ? Math.min(w, compactWidth) : w;
+    const centerX = x + w / 2;
+    const bannerX = centerX - bannerW / 2;
+    const compact = !!compactWidth;
+    const accentX = compact ? bannerX : x;
+    const iconX = compact ? bannerX + 26 : x + 30;
+    const cx = compact ? bannerX + bannerW / 2 + 18 : centerX + 10;
     ctx.fillStyle = 'rgba(8,20,34,0.92)';
-    roundRectPath(ctx, x, y, w, h, 10);
+    roundRectPath(ctx, bannerX, y, bannerW, h, 10);
     ctx.fill();
-    ctx.strokeStyle = b.color;
-    ctx.lineWidth = 2;
-    ctx.stroke();
     ctx.fillStyle = b.color;
-    roundRectPath(ctx, x, y, 7, h, 3);
+    roundRectPath(ctx, accentX, y, 7, h, 3);
     ctx.fill();
-    drawHammerIcon(ctx, x + 30, y + 25, 0.95, b.color);
-    let fs = 19;
-    ctx.font = `bold ${fs}px ${FONTS.display}`;
-    while (ctx.measureText(b.text).width > w - 86 && fs > 12) {
-      fs -= 1;
-      ctx.font = `bold ${fs}px ${FONTS.display}`;
+    drawHammerIcon(ctx, iconX, y + 25, 0.95, b.color);
+
+    // Short broadcast headline; retain overflow and existing secondary copy.
+    const limit = bannerW - 86;
+    const words = b.text.trim().split(/\s+/);
+    let headline = words.shift();
+    ctx.font = `bold 21px ${FONTS.display}`;
+    while (words.length) {
+      if (/^[—–•|]$/.test(words[0])) {
+        words.shift();
+        break;
+      }
+      const next = `${headline} ${words[0]}`;
+      if (ctx.measureText(next.toUpperCase()).width > limit) break;
+      headline = next;
+      words.shift();
     }
-    ctx.fillStyle = b.color;
+    const detail = [words.join(' '), b.subtext].filter(Boolean).join('  •  ');
+    ctx.fillStyle = '#ffffff';
     ctx.textAlign = 'center';
     ctx.textBaseline = 'middle';
-    ctx.fillText(b.text, x + w / 2 + 10, y + 18);
-    ctx.font = `11px ${FONTS.bold}`;
+    ctx.fillText(headline.toUpperCase(), cx, y + 18, limit);
+    ctx.font = `bold 11px ${FONTS.bold}`;
     ctx.fillStyle = '#d6ecfa';
-    ctx.fillText(b.subtext || '', x + w / 2 + 10, y + 37, w - 86);
+    ctx.fillText(detail, cx, y + 37, limit);
     ctx.restore();
   }
 
@@ -983,11 +1090,13 @@ export class Renderer {
     roundRectPath(ctx, x + 18, y + 238, w - 36, 34, 6);
     ctx.fill();
     drawHammerIcon(ctx, x + 40, y + 255, 0.8);
-    const hammerMsg = !res.scoringTeam
-      ? `${TEAM_INFO[game.hammer].name} keeps hammer (blank)`
-      : game.nextHammer === game.hammer
-        ? `${TEAM_INFO[game.hammer].name} retains hammer`
-        : `Hammer passes to ${TEAM_INFO[game.nextHammer].name}`;
+    const hammerMsg = game.shotMode === 'house'
+      ? `Crimson wins ${game.scores.crimson}–${game.scores.teal}`
+      : !res.scoringTeam
+        ? `${TEAM_INFO[game.hammer].name} keeps hammer (blank)`
+        : game.nextHammer === game.hammer
+          ? `${TEAM_INFO[game.hammer].name} retains hammer`
+          : `Hammer passes to ${TEAM_INFO[game.nextHammer].name}`;
     text(ctx, hammerMsg, x + 60, y + 255, `bold 13px ${FONTS.bold}`, '#ffd968');
 
     // Next button label.
