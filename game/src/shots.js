@@ -1,258 +1,460 @@
-// Deterministic showcase states for URL params:
-//   ?shot=cover | delivery | house | final   (plus optional &seed=N)
-// Every preset renders the full top-down sheet with the house, both teams' stones,
-// bright polished brush trails, sweepers/ice spray and END + HAMMER + SCORE HUD,
-// without requiring any user input, and holds the pose for headless capture.
+// Championship Broadcast — deterministic showcase compositions.
+// ?shot=cover | aim | impact | house | final
+//
+// Stone positions remain frozen. Cover retains animated sweeping,
+// house retains measuring animation, and aim/impact hold exact poses.
 
-import { STONE_R, toScreenX, toScreenY, TEAM_INFO } from './config.js';
+import {
+  STONE_R, RELEASE_X, toScreenX, toScreenY,
+} from './config.js';
 import { createStone } from './physics.js';
-import { computeEndScore, computeNextHammer, distanceToButton } from './rules.js';
-import { WEIGHT_PRESETS } from './game.js';
+import { computeEndScore, computeNextHammer } from './rules.js';
 
-function put(game, team, x, y, angle = 0.5) {
-  const s = createStone({ id: game.stones.length + 1, team, x, y, turn: 1 });
-  s.angle = angle;
-  s.vx = 0;
-  s.vy = 0;
+const C = 'crimson';
+const T = 'teal';
+const GOLD = '#ffd34d';
+const STEP = 1 / 60;
+
+function put(game, team, x, y, angle = x * 3 + y) {
+  const s = createStone({
+    id: game.stones.length + 1,
+    team, x, y, turn: 1,
+  });
+
+  Object.assign(s, { angle, vx: 0, vy: 0 });
   game.stones.push(s);
   return s;
 }
 
-// Adds a bright pinned curved brush streak from world start to end via control point.
+function place(game, rows) {
+  for (const row of rows) put(game, ...row);
+}
+
+function streak(game, x1, y1, x2, y2, width) {
+  game.fx.addBrushStreak(
+    toScreenX(x1), toScreenY(y1),
+    toScreenX(x2), toScreenY(y2),
+    width, 1000, true,
+  );
+}
+
 function curvedTrail(game, sx, sy, cx, cy, ex, ey, width = 28, steps = 90) {
-  let prevX = sx;
-  let prevY = sy;
+  let px = sx;
+  let py = sy;
+
   for (let i = 1; i <= steps; i++) {
     const t = i / steps;
-    const mt = 1 - t;
-    const wx = mt * mt * sx + 2 * mt * t * cx + t * t * ex;
-    const wy = mt * mt * sy + 2 * mt * t * cy + t * t * ey;
-    const nx = toScreenX(wx);
-    const ny = toScreenY(wy);
-    game.fx.addBrushStreak(toScreenX(prevX), toScreenY(prevY), nx, ny, width, 1000, true);
-    prevX = wx;
-    prevY = wy;
+    const u = 1 - t;
+    const x = u * u * sx + 2 * u * t * cx + t * t * ex;
+    const y = u * u * sy + 2 * u * t * cy + t * t * ey;
+
+    streak(game, px, py, x, y, width);
+    px = x;
+    py = y;
   }
+}
+
+// Signed end scores: positive = Crimson, negative = Teal.
+// Derive the scoreboard and hammer progression from the same history.
+function scoreboard(game, results, firstHammer = C, complete = false) {
+  let hammer = firstHammer;
+
+  game.history = [];
+  game.scores = { crimson: 0, teal: 0 };
+
+  results.forEach((points, i) => {
+    const crimson = Math.max(0, points);
+    const teal = Math.max(0, -points);
+
+    game.history.push({
+      end: i + 1, crimson, teal, hammer, blank: points === 0,
+    });
+
+    game.scores.crimson += crimson;
+    game.scores.teal += teal;
+
+    if (points !== 0) {
+      hammer = computeNextHammer(hammer, points > 0 ? C : T);
+    }
+  });
+
+  game.endNumber = results.length + (complete ? 0 : 1);
+  game.hammer = complete
+    ? game.history[game.history.length - 1].hammer
+    : hammer;
+  game.nextHammer = hammer;
+}
+
+function delivered(game, x, y, vx, vy, power, label, turn = 1) {
+  const d = put(game, C, x, y, 0.6);
+
+  Object.assign(d, {
+    vx, vy, turn,
+    isDelivered: true,
+    touchedStone: false,
+  });
+
+  Object.assign(game, {
+    deliveredStone: d,
+    deliveryTeam: C,
+    phase: 'sliding',
+    power,
+    curlTurn: turn,
+    lastThrowInfo: { team: C, power, startTime: 0, label },
+  });
+
+  return d;
+}
+
+function banner(game, title, subtitle = '') {
+  game.setBanner(title, subtitle, GOLD, 999, true);
+}
+
+function broomSpray(game) {
+  const b = game.computeBroomGeometry(game.deliveredStone, game.time);
+
+  game.fx.spawnSprayWorld(b.b1.wx, b.b1.wy, 2, 2.6, Math.PI / 2);
+  game.fx.spawnSprayWorld(b.b2.wx, b.b2.wy, 2, 2.6, -Math.PI / 2);
 }
 
 export function setupTitleBackdrop(game) {
   game.stones = [];
   game.fx.clearAll();
-  const coords = [
-    ['crimson', -0.1, 0.1], ['teal', 0.38, -0.25], ['crimson', -0.55, -0.5],
-    ['teal', -0.65, 0.62], ['crimson', 0.82, 0.48], ['teal', 0.95, -0.85],
-    ['crimson', -1.2, 0.35], ['teal', -3.8, 0.2], ['teal', -6.6, -0.35],
-  ];
-  for (const [team, x, y] of coords) put(game, team, x, y, x * 3 + y);
+
+  place(game, [
+    [C, -0.10,  0.10],
+    [T,  0.46, -0.34],
+    [C, -0.50, -0.57],
+    [T, -0.61,  0.69],
+    [C,  0.77,  0.47],
+    [T,  1.06, -0.88],
+    [C, -1.24,  0.18],
+    [T, -3.80,  0.20],
+    [T, -6.60, -0.35],
+  ]);
+
   curvedTrail(game, -12.8, -0.8, -6.0, -1.6, -0.2, 0.1, 28, 110);
-  game.endNumber = 1;
-  game.matchEnds = game.config.ends;
-  game.hammer = 'crimson';
-  game.scores = { crimson: 0, teal: 0 };
-  game.history = [];
-  game.thrown = { crimson: 0, teal: 0 };
-  game.phase = 'title';
+
+  Object.assign(game, {
+    endNumber: 1,
+    matchEnds: game.config.ends,
+    hammer: C,
+    nextHammer: C,
+    scores: { crimson: 0, teal: 0 },
+    history: [],
+    thrown: { crimson: 0, teal: 0 },
+    deliveredStone: null,
+    shotMode: null,
+    shotFreeze: false,
+    phase: 'title',
+  });
+}
+
+// 01 — LAST ROCK
+// Crimson already lies one. A draw into the open upper pocket
+// beats the closest Teal stone and scores the second point.
+function cover(game) {
+  scoreboard(game, [1, -2]);
+
+  Object.assign(game, {
+    thrown: { crimson: 7, teal: 8 },
+    stonesDeliveredBefore: 15,
+    slideElapsed: 3.4,
+    sweeping: true,
+    sweepersAlwaysActive: true,
+    aimAngle: -0.12,
+  });
+
+  place(game, [
+    // Crimson owns the button. Open upper-left pocket for two.
+    [C,  0.08,  0.14, 0.4],
+    [T,  1.10, -0.39, 1.8],
+    [T, -0.80,  0.94, 2.6],
+    [C,  0.85,  0.90, 0.9],
+    [C,  0.40, -1.44, 5.2],
+    [C, -1.32,  0.25, 3.3],
+    [T,  1.40,  0.34, 1.1],
+    [C, -0.04,  1.47, 2.2],
+
+    [T, -4.85,  0.64, 0.7],
+    [C, -7.50, -1.80, 2.1],
+    [T, -2.65, -1.87, 3.8],
+  ]);
+
+  const d = delivered(
+    game, -4.30, -0.80, 1.30, 0.08, 0.393, 'Draw weight',
+  );
+
+  // The main polished lane ends at the moving hammer rock.
+  curvedTrail(game, RELEASE_X, 0, -7.15, -1.00, d.x, d.y, 15, 76);
+
+  // Populate the spray before the first captured frame.
+  for (let i = 0; i < 6; i++) {
+    broomSpray(game);
+    game.fx.update(STEP, true);
+  }
+
+  banner(game, 'LAST ROCK', 'Draw for two');
+}
+
+// 02 — DRAW BEHIND THE GUARD
+// No delivered stone, no sweep marks, no simulated delivery.
+// The renderer receives a real aim state and owns the guide/ghost.
+function aim(game) {
+  scoreboard(game, [1]);
+
+  Object.assign(game, {
+    phase: 'aim',
+    deliveryTeam: C,
+    thrown: { crimson: 3, teal: 3 },
+    stonesDeliveredBefore: 6,
+    showAimOverlay: true,
+    power: 0.421,
+    aimAngle: 0,
+    curlTurn: 1,
+  });
+
+  // Probe the unobstructed guide when it exposes world-space points.
+  // Compensate for the actual curl handedness and displacement.
+  // The nominal angle is also usable without a readable guide result.
+  const guide = typeof game.trajectory === 'function'
+    ? game.trajectory()
+    : game.trajectory;
+
+  const path = guide?.points ?? guide?.path ?? guide;
+  const tip = guide?.stop ?? path?.[path.length - 1];
+
+  let angle = -0.065;
+
+  if (
+    Number.isFinite(tip?.x) &&
+    Number.isFinite(tip?.y) &&
+    Math.abs(tip.x) < 1.2 &&
+    Math.abs(tip.y) < 2
+  ) {
+    // Break toward positive world Y, passing above the guard.
+    game.curlTurn = tip.y < 0 ? -1 : 1;
+    angle = -Math.atan2(Math.abs(tip.y) + 0.10, tip.x - RELEASE_X);
+  }
+
+  game.aimAngle = Math.max(-0.14, Math.min(-0.065, angle));
+
+  // Bring the guard close to the actual curling lane, without
+  // obstructing the simulated stone.
+  const gx = -4.55;
+  let gy = 0.45;
+  const preview = typeof game.trajectory === 'function'
+    ? game.trajectory()
+    : game.trajectory;
+  const pts = preview?.points ?? preview?.path ?? preview;
+
+  if (Array.isArray(pts)) {
+    const near = pts.filter(p =>
+      Number.isFinite(p?.y) && Math.abs(p.x - gx) < 0.80
+    );
+
+    if (near.some(p => Math.abs(p.x - gx) < 0.15)) {
+      gy = Math.min(gy,
+        Math.max(...near.map(p => p.y)) + 2 * STONE_R + 0.07);
+    }
+  }
+
+  place(game, [
+    // Centre-line guard: screens the destination, not the curling lane.
+    [T, gx, gy, 1.2],
+
+    // Clear button and upper approach for the predicted ghost.
+    [T,  1.05,  0.63, 2.9],
+    [T, -0.95,  1.01, 4.2],
+    [C, -1.30, -1.35, 0.4],
+
+    // Wide guards frame the tactical situation.
+    [C, -7.20,  1.31, 2.0],
+    [C, -3.12, -1.64, 5.1],
+  ]);
+
+  banner(game, 'DRAW TO THE BUTTON');
+}
+
+// 03 — TAKEOUT
+// Glancing hit, frozen after the two rocks have visibly separated.
+// Incoming velocity (2.96, 0), collision normal (0.8, -0.6).
+function impact(game) {
+  scoreboard(game, [1, -2]);
+
+  Object.assign(game, {
+    thrown: { crimson: 5, teal: 6 },
+    stonesDeliveredBefore: 11,
+    slideElapsed: 3.50,
+    aimAngle: -0.018,
+    sweeping: false,
+    sweepersAlwaysActive: false,
+  });
+
+  // Keep the collision silhouette clear.
+  place(game, [
+    [C, -1.24, -1.24, 4.2],
+    [T, -3.40,  1.32, 2.0],
+    [C, -6.37, -1.15, 4.8],
+  ]);
+
+  const tx = 0.03;
+  const ty = -0.27;
+  const sx = tx - 2 * STONE_R * 0.80;
+  const sy = ty + 2 * STONE_R * 0.60;
+
+  // Teal exits upper-right; Crimson rolls lower-right.
+  const target = put(game, T, 1.38, -1.28, 4.6);
+
+  Object.assign(target, {
+    vx: 1.64,
+    vy: -1.23,
+    touchedStone: true,
+  });
+
+  const d = delivered(
+    game, sx + 0.90, sy + 0.99,
+    1.09, 1.20, 0.67, 'Normal takeout',
+  );
+
+  d.touchedStone = true;
+
+  // Incoming stem and two distinct outgoing branches.
+  curvedTrail(game, -2.70, sy, -1.60, sy,
+    sx, sy, 10, 22);
+  curvedTrail(game, sx, sy, sx + 0.45, sy + 0.495,
+    d.x, d.y, 16, 18);
+  curvedTrail(game, tx, ty, 0.705, -0.775,
+    target.x, target.y, 16, 20);
+
+  const fx = (sx + tx) / 2;
+  const fy = (sy + ty) / 2;
+
+  game.fx.spawnSprayWorld(fx, fy, 9, 2.8, -0.65);
+  game.fx.spawnSprayWorld(fx, fy, 8, 2.4, 1.05);
+
+  for (let i = 0; i < 7; i++) game.fx.update(STEP, true);
+
+  banner(game, 'TAKEOUT', 'Hit & roll');
+}
+
+// 04 — STEAL OF 2
+// The same legal house geometry also supports the optional final preset.
+function house(game, final = false) {
+  if (final) {
+    scoreboard(game, [2, -2, -2, 4], T, true);
+  } else {
+    scoreboard(game, [1, -2, 2, 2], C, true);
+  }
+
+  place(game, [
+    [C,             -0.20,  0.12, 0.3], // 0.233
+    [C,              0.28, -0.47, 1.7], // 0.547
+    [final ? C : T,  0.57,  0.42, 2.9], // 0.708
+    [final ? C : T, -0.47, -0.73, 4.0], // 0.868
+    [T,             -0.51,  0.91, 0.8], // 1.043
+    [T,              1.12, -0.35, 1.3], // 1.173
+    [C,             -1.24, -0.24, 5.4], // 1.263
+    [T,              1.18,  1.04, 2.2], // 1.573
+    [C,             -2.65,  1.25, 0.2],
+    [T,             -5.45, -0.45, 1.5],
+  ]);
+
+  Object.assign(game, {
+    thrown: { crimson: 8, teal: 8 },
+    stonesDeliveredBefore: 16,
+    phase: final ? 'gameOver' : 'endSummary',
+    measureTime: 0.25,
+    winner: C,
+    deliveryTeam: game.hammer,
+  });
+
+  // Let the real rules engine supply counting stones and scoring data.
+  // The existing renderer can highlight them without fabricated IDs.
+  game.endResult = computeEndScore(game.stones);
+  game.nextHammer = computeNextHammer(
+    game.hammer, game.endResult.scoringTeam,
+  );
+
+  if (final) {
+    banner(game, 'CRIMSON WINS', '6–4');
+  } else {
+    banner(game, 'STEAL OF 2');
+  }
 }
 
 export function applyShotPreset(game, name) {
-  game.shotMode = name;
-  game.paused = false;
-  game.showHelp = false;
-  game.matchEnds = 4;
-  game.config.ends = 4;
-  game.config.difficulty = name === 'house' ? 'Championship' : 'League';
-  game.stones = [];
-  game.fx.clearAll();
-  game.history = [];
-  game.endResult = null;
-  game.winner = null;
-  game.showFollowThrough = false;
-  game.showAimOverlay = false;
-  game.throwerOverride = null;
-  game.sweepersAlwaysActive = false;
-  game.shotFreeze = true;
-
-  if (name === 'cover') {
-    game.endNumber = 3;
-    game.hammer = 'crimson';
-    game.nextHammer = 'crimson';
-    game.history = [
-      { end: 1, crimson: 2, teal: 0, hammer: 'crimson', blank: false },
-      { end: 2, crimson: 0, teal: 1, hammer: 'teal', blank: false },
-    ];
-    game.scores = { crimson: 2, teal: 1 };
-    game.thrown = { crimson: 7, teal: 8 };
-
-    // Crowded house: both teams mixed on button, 4-foot, 8-foot and 12-foot rings.
-    put(game, 'crimson', -0.16, 0.1, 0.4);
-    put(game, 'teal', 0.32, 0.34, 1.8);
-    put(game, 'teal', -0.38, -0.52, 2.6);
-    put(game, 'crimson', 0.64, -0.56, 0.9);
-    put(game, 'teal', -1.18, 0.62, 4.1);
-    put(game, 'crimson', 0.95, 0.78, 5.2);
-    put(game, 'crimson', -0.92, 0.88, 3.3);
-    put(game, 'teal', 1.38, -0.32, 1.1);
-    // Guards in front of the house (in the FGZ).
-    put(game, 'teal', -4.6, 0.42, 0.7);
-    put(game, 'crimson', -7.4, -0.52, 2.1);
-    put(game, 'teal', -2.5, -1.05, 3.8);
-
-    // Sliding crimson hammer rock with sweepers and a bright curved brush trail.
-    const d = put(game, 'crimson', -4.3, -0.48, 0.6);
-    d.vx = 2.05;
-    d.vy = 0.28;
-    d.turn = -1;
-    d.isDelivered = true;
-    d.touchedStone = false;
-    game.deliveredStone = d;
-    game.deliveryTeam = 'crimson';
-    game.phase = 'sliding';
-    game.slideElapsed = 3.4;
-    game.sweeping = true;
-    game.sweepersAlwaysActive = true;
-    game.power = 0.38;
-    game.aimAngle = 0.04;
-    game.curlTurn = -1;
-    game.lastThrowInfo = { team: 'crimson', power: 0.38, startTime: 0, label: 'Draw weight' };
-    curvedTrail(game, -13.2, -1.05, -7.4, -1.15, d.x, d.y, 30, 120);
-    curvedTrail(game, -9.8, -0.92, -5.6, -0.8, -1.4, -0.18, 20, 60);
-    game.setBanner('Last rock of the end!', 'Crimson hammer rock curling into a packed house — sweep!', '#ffd34d', 999, true);
-  } else if (name === 'delivery') {
-    game.endNumber = 2;
-    game.hammer = 'teal';
-    game.nextHammer = 'teal';
-    game.scores = { crimson: 2, teal: 0 };
-    game.history = [{ end: 1, crimson: 2, teal: 0, hammer: 'crimson', blank: false }];
-    game.thrown = { crimson: 3, teal: 3 };
-
-    // Guards in front of house (FGZ) + house stones + earlier rocks.
-    put(game, 'teal', -5.9, 0.18, 1.2);
-    put(game, 'crimson', -3.7, -0.38, 0.4);
-    put(game, 'teal', -2.2, 0.72, 2.4);
-    put(game, 'teal', -0.24, 0.26, 3.0);
-    put(game, 'crimson', 0.56, -0.42, 4.2);
-    put(game, 'teal', 1.12, 0.62, 5.1);
-    put(game, 'crimson', -6.8, -1.55, 2.0);
-
-    const d = put(game, 'crimson', -5.35, -0.55, 0.8);
-    d.vx = 3.3;
-    d.vy = 0.24;
-    d.turn = 1;
-    d.isDelivered = true;
-    d.touchedStone = false;
-    game.deliveredStone = d;
-    game.deliveryTeam = 'crimson';
-    game.phase = 'sliding';
-    game.slideElapsed = 2.2;
-    game.sweeping = true;
-    game.sweepersAlwaysActive = true;
-    game.showFollowThrough = true;
-    game.throwerOverride = { x: -7.5, y: -0.35 };
-    game.showAimOverlay = true;
-    game.power = 0.63;
-    game.aimAngle = 0.04;
-    game.curlTurn = 1;
-    game.lastThrowInfo = { team: 'crimson', power: 0.63, startTime: 0, label: 'Normal takeout' };
-    curvedTrail(game, -9.9, -0.15, -7.6, -0.82, d.x, d.y, 30, 100);
-    curvedTrail(game, -8.4, 1.35, -6.6, 0.6, -4.9, 0.15, 18, 50);
-    game.setBanner('Normal takeout — drivers up!', 'Thrower away clean, sweepers polishing a line to the guard', '#7ef3f2', 999, true);
-  } else if (name === 'house') {
-    game.endNumber = 4;
-    game.hammer = 'teal';
-    game.history = [
-      { end: 1, crimson: 1, teal: 0, hammer: 'teal', blank: false },
-      { end: 2, crimson: 0, teal: 2, hammer: 'teal', blank: false },
-      { end: 3, crimson: 2, teal: 0, hammer: 'crimson', blank: false },
-      { end: 4, crimson: 2, teal: 0, hammer: 'teal', blank: false },
-    ];
-    game.scores = { crimson: 5, teal: 2 };
-    game.thrown = { crimson: 8, teal: 8 };
-
-    // Close crowded house after a takeout.
-    put(game, 'crimson', -0.1, 0.08, 0.3);   // 0.128 — shot rock
-    put(game, 'crimson', -0.34, -0.3, 1.7);  // 0.45 — second counting
-    put(game, 'teal', 0.62, 0.28, 2.9);      // 0.68 — opponent closest
-    put(game, 'teal', -0.2, -0.88, 4.0);     // 0.90
-    put(game, 'crimson', -0.66, 0.62, 0.8);  // 0.90
-    put(game, 'teal', 0.98, -0.62, 1.3);     // 1.16
-    put(game, 'crimson', -1.22, -0.52, 5.4); // 1.33
-    put(game, 'teal', 1.42, 0.58, 2.2);      // 1.53 biting 12ft
-    put(game, 'crimson', -2.4, 1.35, 0.2);   // outside house after takeout
-    put(game, 'teal', -5.4, -0.3, 1.5);      // leftover guard
-
-    const d = put(game, 'crimson', -1.05, -0.72, 0.4);
-    d.inPlay = false; // takeout thrower rock slid through out of the house; trail remains
-    game.deliveredStone = null;
-    game.phase = 'endSummary';
-    game.measureTime = 0.25;
-    game.endResult = computeEndScore(game.stones);
-    game.nextHammer = computeNextHammer(game.hammer, game.endResult.scoringTeam);
-    curvedTrail(game, -11.8, -1.45, -5.6, -1.15, 0.65, 0.42, 32, 120);
-    curvedTrail(game, -9.6, 1.6, -4.2, 1.15, 1.3, 0.72, 22, 80);
-    game.setBanner('Steal of 2!', 'Crimson steals two in the house — measuring from the button', '#ffd34d', 999, true);
-  } else if (name === 'final') {
-    game.endNumber = 4;
-    game.hammer = 'crimson';
-    game.scores = { crimson: 6, teal: 4 };
-    game.history = [
-      { end: 1, crimson: 2, teal: 0, hammer: 'teal', blank: false },
-      { end: 2, crimson: 0, teal: 2, hammer: 'teal', blank: false },
-      { end: 3, crimson: 0, teal: 2, hammer: 'crimson', blank: false },
-      { end: 4, crimson: 4, teal: 0, hammer: 'crimson', blank: false },
-    ];
-    game.nextHammer = 'teal';
-    game.thrown = { crimson: 8, teal: 8 };
-
-    // Stones remaining on the sheet around the house from the final end.
-    put(game, 'crimson', -0.14, -0.06, 0.2);
-    put(game, 'crimson', 0.44, -0.32, 1.9);
-    put(game, 'crimson', -0.52, 0.56, 3.1);
-    put(game, 'crimson', 0.72, 0.64, 4.4);
-    put(game, 'teal', 0.18, 0.36, 2.5);
-    put(game, 'teal', -0.86, -0.68, 5.0);
-    put(game, 'teal', 1.28, -0.22, 1.2);
-    put(game, 'teal', -3.2, 0.85, 0.6);
-    put(game, 'crimson', -6.4, -0.42, 2.8);
-
-    const d = put(game, 'crimson', -1.95, -0.15, 0.5);
-    d.vx = 0.8;
-    d.vy = 0.05;
-    d.isDelivered = true;
-    game.deliveredStone = d;
-    game.deliveryTeam = 'crimson';
-    game.sweeping = true;
-    game.sweepersAlwaysActive = true;
-    game.phase = 'gameOver';
-    game.winner = 'crimson';
-    game.endResult = computeEndScore(game.stones);
-    curvedTrail(game, -12.4, -0.75, -7.0, 0.55, d.x, d.y, 32, 120);
-    curvedTrail(game, -10.4, 1.8, -4.8, 1.3, 0.3, 0.4, 24, 90);
-    game.setBanner('Crimson wins 6–4!', 'Championship hammer finish — what a final end!', '#ffd34d', 999, true);
-  } else {
+  if (!['cover', 'aim', 'impact', 'house', 'final'].includes(name)) {
     setupTitleBackdrop(game);
-    game.shotMode = null;
-    game.shotFreeze = false;
+    return;
+  }
+
+  game.fx.clearAll();
+  game.config.ends = 4;
+  game.config.difficulty = ['house', 'final'].includes(name)
+    ? 'Championship'
+    : 'League';
+
+  Object.assign(game, {
+    shotMode: name,
+    shotFreeze: true,
+    paused: false,
+    showHelp: false,
+    matchEnds: 4,
+    stones: [],
+    history: [],
+    time: 0,
+    measureTime: 0,
+    slideElapsed: 0,
+    endResult: null,
+    winner: null,
+    deliveredStone: null,
+    deliveryTeam: C,
+    lastThrowInfo: null,
+    preDeliverySnapshot: [],
+    aiShot: null,
+    sweeping: false,
+    aiSweeping: false,
+    sweepersAlwaysActive: false,
+    showFollowThrough: false,
+    showAimOverlay: false,
+    throwerOverride: null,
+    fastForward: false,
+    power: 0,
+    aimAngle: 0,
+    curlTurn: 1,
+    shotFXAccumulator: 0,
+  });
+
+  switch (name) {
+    case 'cover':  cover(game); break;
+    case 'aim':    aim(game); break;
+    case 'impact': impact(game); break;
+    case 'house':  house(game); break;
+    case 'final':  house(game, true); break;
   }
 }
 
-// Per-frame FX animation for shot presets: keeps the composition frozen for capture
-// while bristles scrub, spray sparkles, glow rings pulse and measuring rings sweep.
+// Never advance gameplay physics during showcase capture.
+// Fixed FX ticks keep seeded particle emission independent of frame rate.
 export function updateShotPresetFX(game, dt) {
-  game.time += dt;
-  game.measureTime += dt;
-  game.fx.update(dt, true);
+  const mode = game.shotMode;
 
-  const d = game.deliveredStone;
-  if (d && d.inPlay && (game.shotMode === 'cover' || game.shotMode === 'delivery' || game.shotMode === 'final')) {
-    // Hold stone in place (velocity kept for sweeper orientation) and emit lively spray.
-    if (game.rng.next() < 0.9) {
-      const g = game.computeBroomGeometry(d, game.time);
-      game.fx.spawnSprayWorld(g.b1.wx, g.b1.wy, 2, 2.6, Math.PI * 0.5);
-      game.fx.spawnSprayWorld(g.b2.wx, g.b2.wy, 2, 2.6, -Math.PI * 0.5);
+  // Preserve the guide pose and the prewarmed collision burst.
+  if (mode === 'aim' || mode === 'impact') return;
+
+  game.shotFXAccumulator += dt;
+
+  while (game.shotFXAccumulator >= STEP) {
+    game.shotFXAccumulator -= STEP;
+    game.time += STEP;
+
+    if (mode === 'cover') {
+      game.fx.update(STEP, true);
+
+      if (game.rng.next() < 0.9) broomSpray(game);
+    } else if (mode === 'house' || mode === 'final') {
+      game.measureTime += STEP;
     }
   }
-  void STONE_R;
-  void TEAM_INFO;
-  void WEIGHT_PRESETS;
-  void distanceToButton;
 }
