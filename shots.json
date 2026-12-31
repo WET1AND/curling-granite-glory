@@ -1,6 +1,6 @@
 [
   { "name": "1-cover.jpg", "query": "?shot=cover&seed=7" },
-  { "name": "2-delivery.jpg", "query": "?shot=delivery&seed=7" },
-  { "name": "3-house.jpg", "query": "?shot=house&seed=7" },
-  { "name": "4-final.jpg", "query": "?shot=final&seed=7" }
+  { "name": "2-aim.jpg", "query": "?shot=aim&seed=7" },
+  { "name": "3-impact.jpg", "query": "?shot=impact&seed=7" },
+  { "name": "4-house.jpg", "query": "?shot=house&seed=7" }
 ]
