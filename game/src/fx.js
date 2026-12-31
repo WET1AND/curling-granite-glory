@@ -1,7 +1,10 @@
 // Visual effects: polished brush trail streaks on the ice, ice spray particles,
 // camera micro-shake, floating callouts and ambient light sparkles.
 
-import { toScreenX, toScreenY } from './config.js';
+import { SCALE, toScreenX, toScreenY } from './config.js';
+
+// Decorative layers yield to original brush records at the existing capacity.
+const polishLayers = new WeakSet();
 
 export class Effects {
   constructor(rng) {
@@ -26,8 +29,30 @@ export class Effects {
   }
 
   addBrushStreak(x1, y1, x2, y2, width = 26, life = 15, pinned = false) {
+    // Broad original sheen, narrower polished core and fine parallel grooves.
+    if (life > 0 && width >= 6 && this.trail.length <= 1796) {
+      const dx = x2 - x1, dy = y2 - y1;
+      const len = Math.hypot(dx, dy);
+      const layer = (offset, w, duration) => {
+        const k = offset * width / (SCALE * (len || 1));
+        const ox = -dy * k, oy = dx * k;
+        const ttl = Math.min(life, duration);
+        const t = { x1: x1 + ox, y1: y1 + oy, x2: x2 + ox, y2: y2 + oy,
+          width: w, life: ttl, maxLife: ttl, pinned };
+        polishLayers.add(t);
+        this.trail.push(t);
+      };
+      layer(0, width * 0.36, 3.2);
+      if (len) {
+        layer(-0.32, 1.2, 1.25);
+        layer(0.29, 0.85, 0.85);
+      }
+    }
     this.trail.push({ x1, y1, x2, y2, width, life, maxLife: life, pinned });
-    if (this.trail.length > 1800) this.trail.splice(0, this.trail.length - 1800);
+    if (this.trail.length > 1800) {
+      const i = this.trail.findIndex(t => polishLayers.has(t));
+      this.trail.splice(i < 0 ? 0 : i, 1);
+    }
   }
 
   spawnSprayWorld(wx, wy, count = 10, speed = 3.5, dirAngle = null) {
@@ -54,6 +79,18 @@ export class Effects {
   collisionBurst(wx, wy, impact) {
     const n = Math.min(55, Math.round(14 + impact * 10));
     this.spawnSprayWorld(wx, wy, n, Math.min(8, 3 + impact));
+    // Split selected crystals into short tapered traces without consuming RNG.
+    const end = this.particles.length;
+    for (let i = end - n; i < end; i += 3) {
+      const p = this.particles[i];
+      p.color = '#539bc6';
+      for (let j = 1; j <= 3 && this.particles.length < 900; j++) {
+        const speed = 1 - j * 0.12;
+        const life = 0.15 - j * 0.02;
+        this.particles.push({ ...p, vx: p.vx * speed, vy: p.vy * speed,
+          life, maxLife: life, size: p.size * (1 - j * 0.18), color: j === 1 ? '#ffffff' : '#9de1fa' });
+      }
+    }
     this.shakeMag = Math.min(8, Math.max(this.shakeMag, impact * 1.35));
     if (impact > 2.4) {
       this.callouts.push({
